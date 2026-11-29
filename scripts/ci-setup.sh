@@ -10,7 +10,7 @@ set -e
 
 export DEBIAN_FRONTEND=noninteractive
 
-GO_VERSION="${GO_VERSION:-1.24.0}"
+GO_VERSION="${GO_VERSION:-1.26.11}"
 
 echo "=== Updating package lists ==="
 apt-get update
