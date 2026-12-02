@@ -18,10 +18,13 @@ run well on any other platform supported by Go.
 
 ## Usage
 
-    torrent -magnet '<magnet link>'
-    torrent -magnet '<magnet link>' -dir <dest_dir>
-    torrent -file   '<path to .torrent file'
-    torrent -download_bandwidth_limit 4 -upload_bandwidth_limit 1 -magnet '<magnet link>'
+    torrent '<magnet link>'
+    torrent -dir <dest_dir> '<magnet link>'
+    torrent -file '<path to .torrent file>'
+    torrent -download_bandwidth_limit 4 -upload_bandwidth_limit 1 '<magnet link>'
+
+The magnet link is passed as the sole positional argument, and any
+options must precede it. A torrent file is passed with `-file` instead.
 
 The download and upload limits are in Mbits/s (note: Bits *not* Bytes,
 and M is for *Mega).

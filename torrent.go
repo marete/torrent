@@ -31,11 +31,19 @@ var (
 	dir = flag.String("dir", filepath.Join(mustGetHomeDir(), "Downloads"),
 		"destination directory for torrent data")
 	debug       = flag.Bool("debug", false, "enable debug logging")
-	magnet      = flag.String("magnet", "", "magnet link")
 	torrentFile = flag.String("file", "", "torrent file")
 	dLimit      = flag.Float64("download_bandwidth_limit", 0, "limit total download bandwidth to this in Mega Bits/s. If zero or negative, impose no limit.")
 	uLimit      = flag.Float64("upload_bandwidth_limit", 0, "limit total upload bandwidth to this in Mega Bits/s. If zero or negative, impose no limit.")
 )
+
+func usage() {
+	out := flag.CommandLine.Output()
+	name := filepath.Base(os.Args[0])
+	fmt.Fprintf(out, "Usage: %s [options] <magnet link>\n", name)
+	fmt.Fprintf(out, "       %s [options] -file <torrent file>\n\n", name)
+	fmt.Fprintf(out, "Options must precede the magnet link.\n\n")
+	flag.PrintDefaults()
+}
 
 func limiter(l float64) *rate.Limiter {
 	if l <= 0 {
@@ -80,7 +88,28 @@ func printBytes(n int64) string {
 }
 
 func main() {
+	flag.Usage = usage
 	flag.Parse()
+
+	// The magnet link is given as the sole positional argument. A torrent
+	// file is given with -file instead, and the two are mutually exclusive.
+	magnet := ""
+	switch args := flag.Args(); {
+	case len(args) > 1:
+		logger.Error("only one magnet link may be given", "got", len(args))
+		flag.Usage()
+		os.Exit(2)
+	case len(args) == 1 && *torrentFile != "":
+		logger.Error("a magnet link and -file are mutually exclusive")
+		flag.Usage()
+		os.Exit(2)
+	case len(args) == 1:
+		magnet = args[0]
+	case *torrentFile == "":
+		logger.Error("a magnet link or -file must be provided")
+		flag.Usage()
+		os.Exit(2)
+	}
 
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.Slogger = libLogger
@@ -107,14 +136,17 @@ func main() {
 		cfg.UploadRateLimiter = ul
 	}
 
-	t, err := client.AddMagnet(*magnet)
-	if err != nil {
-		magErr := err
+	var t *torrent.Torrent
+	if magnet != "" {
+		t, err = client.AddMagnet(magnet)
+		if err != nil {
+			logger.Error("failed to add magnet link", "magnet", magnet, "err", err)
+			os.Exit(1)
+		}
+	} else {
 		t, err = client.AddTorrentFromFile(*torrentFile)
 		if err != nil {
-			logger.Error("a valid magnet link or torrent file must be provided",
-				"magnetErr", magErr,
-				"torrentFileErr", err)
+			logger.Error("failed to add torrent file", "file", *torrentFile, "err", err)
 			os.Exit(1)
 		}
 	}
