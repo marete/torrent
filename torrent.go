@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 )
 
@@ -87,6 +88,25 @@ func printBytes(n int64) string {
 
 }
 
+// newStorage returns the library's default file storage for dir, except that
+// completed files keep their mode. By default the library makes a file
+// read-only (0444) when it renames name.part to name.
+func newStorage(dir string) storage.ClientImplCloser {
+	// The default storage keeps piece completion in a database in dir, which
+	// lets an interrupted download resume without re-hashing.
+	os.MkdirAll(dir, 0o700)
+	pc, err := storage.NewDefaultPieceCompletionForDir(dir)
+	if err != nil {
+		logger.Warn("couldn't open piece completion db", "dir", dir, "err", err)
+		pc = storage.NewMapPieceCompletion()
+	}
+	return storage.NewFileOpts(storage.NewFileClientOpts{
+		ClientBaseDir:   dir,
+		PieceCompletion: pc,
+		KeepFileModes:   true,
+	})
+}
+
 func main() {
 	flag.Usage = usage
 	flag.Parse()
@@ -114,6 +134,10 @@ func main() {
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.Slogger = libLogger
 	cfg.DataDir = *dir
+	// The client only closes storage that it creates itself.
+	store := newStorage(*dir)
+	defer store.Close()
+	cfg.DefaultStorage = store
 	cfg.Debug = *debug
 	// Let the kernel provide the next free
 	// port, which should allow multiple invocations of this tool to be
